@@ -1,3 +1,3 @@
-# Concealed vent V3
+# Concealed vent V4
 
-Original [straight vent](straight/) for a nominal Ø100 mm duct. The opening is centred on the Ø210 mm rim, 105 mm from its top. The folder contains the CadQuery source, ten STL files, STEP assembly and installation guide.
+The [shifted vent](shifted/) has a duct centre 70 mm below the top of the Ø210 mm rim. The [straight vent](straight/) is the original V3 with a centred opening. Keep the pan and face from the same folder together.
