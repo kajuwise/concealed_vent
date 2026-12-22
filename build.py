@@ -1,4 +1,4 @@
-"""Generate both V7 concealed vent variants in millimetres.
+"""Generate the V7 concealed vents and their supported depths in millimetres.
 
 The finished wall is at Z=0, +Z points into the room and +Y is up. All CAD
 parts use installation coordinates. The STL writer puts each part on the bed.
@@ -19,6 +19,21 @@ class Variant:
     top_to_axis: float
     # (radius, angle in degrees CCW from +X) about the frame centre
     snaps: tuple[tuple[float, float], ...]
+    depth: int
+
+    @property
+    def folder(self):
+        if self.name == "straight":
+            return Path(self.name)
+        return Path(self.name) / f"{self.depth}mm deep"
+
+    @property
+    def floor_z(self):
+        return 3.0 - self.depth
+
+    @property
+    def flange_z(self):
+        return self.floor_z + 2.0
 
     @property
     def duct_y(self):
@@ -27,17 +42,22 @@ class Variant:
     def on_duct(self, part):
         return part.translate((0, self.duct_y, 0))
 
+    def on_flange(self, part):
+        return part.translate((0, self.duct_y, self.flange_z - PART_FLANGE_Z))
 
+
+# Model the shared parts once in the original V7 coordinates so their print
+# meshes stay identical at every depth. Translate them only for assembly.
+PART_FLANGE_Z = -35.0
 RIM_RADIUS = 105.0
-VARIANTS = {
-    "straight": Variant("straight", 105, ((70, 90), (70, 210), (70, 330))),
-    "shifted": Variant("shifted", 70, ((72, 18), (72, 162), (61, 270))),
-}
-BODY_DEPTH = 40.0
+SHIFTED_SNAPS = ((72, 18), (72, 162), (61, 270))
+VARIANTS = (
+    Variant("straight", 105, ((70, 90), (70, 210), (70, 330)), 40),
+    Variant("shifted", 70, SHIFTED_SNAPS, 40),
+    Variant("shifted", 70, SHIFTED_SNAPS, 50),
+)
 PAN_OPENING = 98.6
 FACE_THICKNESS = 3.2
-FLOOR_Z = 3.0 - BODY_DEPTH
-FLANGE_Z = FLOOR_Z + 2.0
 ANGLES = (30, 150, 270)
 PORTS = (85, 75, 65)
 PROJECTIONS = (10, 15, 20)
@@ -133,26 +153,29 @@ def make_clip():
     return outline.close().extrude(CLIP_WIDTH/2, both=True)
 
 
-def make_socket():
+def make_socket(variant):
+    # The cavity stays at the same depth behind the face. Only the post
+    # below the cavity grows when the rear floor moves further back.
     d = THROAT
     half = [(0, -SEAT+.4), (6.55, -SEAT+.4), (5.65, -SEAT-2),
             (5.65, -d+2.4), (4.5, -d+1), (4.5, -d),
             (5.65, -d-1.4), (5.65, -d-5.4), (0, -d-5.4)]
     outline = half + [(-x, z) for x, z in reversed(half[1:-1])]
     cavity = cq.Workplane("XZ").polyline(outline).close().extrude(4.2, both=True)
-    base = support(FLOOR_Z, 1, PAN_PAD_HEIGHT, 2)
-    post = box(16, 13, FLOOR_Z+PAN_PAD_HEIGHT, -SEAT).edges("|Z").fillet(1)
+    base = support(variant.floor_z, 1, PAN_PAD_HEIGHT, 2)
+    post = box(16, 13, variant.floor_z+PAN_PAD_HEIGHT, -SEAT).edges("|Z").fillet(1)
     return base.union(post).cut(cavity)
 
 
 def collar(projection):
-    tip_z = -BODY_DEPTH - projection
-    return turned([(47,tip_z),(48.4,tip_z),(49,tip_z+.6),(49,FLOOR_Z),
-                   (55,FLOOR_Z),(55,FLANGE_Z),(47.6,FLANGE_Z),(47,FLANGE_Z-.6)])
+    floor_z = PART_FLANGE_Z - 2
+    tip_z = floor_z - 3 - projection
+    return turned([(47,tip_z),(48.4,tip_z),(49,tip_z+.6),(49,floor_z),
+                   (55,floor_z),(55,PART_FLANGE_Z),(47.6,PART_FLANGE_Z),(47,PART_FLANGE_Z-.6)])
 
 
 def restrictor(d):
-    z = FLANGE_Z
+    z = PART_FLANGE_Z
     plate = cyl(110, z, z+2)
     for a in ANGLES:
         arm = box(10,9,z,z+2).translate((57,0,0)).union(cyl(9,z,z+2,62,0))
@@ -161,17 +184,17 @@ def restrictor(d):
 
 
 def make_pan(variant, socket):
-    pan = turned([(0,-BODY_DEPTH),(98.8,-BODY_DEPTH),(98.8,-7.2),(RIM_RADIUS,-1),
-                  (RIM_RADIUS,0),(96.4,0),(96,-.4),(96,FLOOR_Z+1.5),
-                  (94.5,FLOOR_Z),(0,FLOOR_Z)])
-    pan = pan.cut(variant.on_duct(cyl(PAN_OPENING, -BODY_DEPTH-1, FLOOR_Z+1)))
+    pan = turned([(0,-variant.depth),(98.8,-variant.depth),(98.8,-7.2),(RIM_RADIUS,-1),
+                  (RIM_RADIUS,0),(96.4,0),(96,-.4),(96,variant.floor_z+1.5),
+                  (94.5,variant.floor_z),(0,variant.floor_z)])
+    pan = pan.cut(variant.on_duct(cyl(PAN_OPENING, -variant.depth-1, variant.floor_z+1)))
     for radius, angle in variant.snaps:
         pan = pan.union(place(socket, radius, angle))
     # Wall fixings stay on the frame. Only insert bosses follow the duct.
     for a in ANGLES:
-        pan = pan.cut(place(cyl(4.5, -BODY_DEPTH-1, FLOOR_Z+1), 79, a))
-        pan = pan.union(variant.on_duct(place(cyl(9, FLOOR_Z, FLANGE_Z), 62, a)))
-        pilot = cyl(2.5, FLANGE_Z-4.65, FLANGE_Z+1)
+        pan = pan.cut(place(cyl(4.5, -variant.depth-1, variant.floor_z+1), 79, a))
+        pan = pan.union(variant.on_duct(place(cyl(9, variant.floor_z, variant.flange_z), 62, a)))
+        pilot = cyl(2.5, variant.flange_z-4.65, variant.flange_z+1)
         pan = pan.cut(variant.on_duct(place(pilot, 62, a)))
     return pan
 
@@ -192,13 +215,13 @@ def check_fit(variant, pan, face, socket, clip):
 
     separate(pan, face)
     # Swept volumes of the spigot and flange during straight insertion.
-    sweep = variant.on_duct(cyl(98, -BODY_DEPTH-max(PROJECTIONS), FLOOR_Z)
-                            .union(cyl(110, FLOOR_Z, 1)))
+    sweep = variant.on_duct(cyl(98, -variant.depth-max(PROJECTIONS), variant.floor_z)
+                            .union(cyl(110, variant.floor_z, 1)))
     separate(pan, sweep)
-    plate = variant.on_duct(restrictor(min(PORTS)))
+    plate = variant.on_flange(restrictor(min(PORTS)))
     separate(pan, plate)
     separate(face, plate)
-    separate(face, variant.on_duct(collar(10)))
+    separate(face, variant.on_flange(collar(10)))
     # Sweeping the clip through the dovetail extends its cross-section
     # along Y. 22 mm of travel clears the open end of the mount.
     full = clip.faces(">Y").val()
@@ -215,7 +238,7 @@ def check_fit(variant, pan, face, socket, clip):
         if min(post.distance(sweep.val()), post.distance(plate.val())) <= 1:
             raise ValueError("Insufficient clearance around the socket")
     for a in ANGLES:
-        driver = place(cyl(10, FLOOR_Z+.01, 1), 79, a)
+        driver = place(cyl(10, variant.floor_z+.01, 1), 79, a)
         for part in (pan, plate, sweep):
             separate(driver, part)
 
@@ -257,40 +280,45 @@ def write_test_plate(out):
 
 
 def build(variant, root):
-    out = root / variant.name
+    out = root / variant.folder
     out.mkdir(parents=True, exist_ok=True)
-    socket = make_socket()
+    socket = make_socket(variant)
     mount = make_mount()
     clip = make_clip()
     pan = make_pan(variant, socket)
     face = make_face(variant, mount)
     check_fit(variant, pan, face, socket, clip)
-    write(out, '01_pan', pan, z_shift=BODY_DEPTH)
+    write(out, '01_pan', pan, z_shift=variant.depth)
     write(out, '02_face', face, True)
     flat = clip.rotate((0,0,0), (1,0,0), 90)
     write(out, '04_clip', flat, z_shift=CLIP_WIDTH/2)
     for p in PROJECTIONS:
-        write(out, f'03_collar_{p}mm_projection', collar(p), True, FLANGE_Z)
+        write(out, f'03_collar_{p}mm_projection', collar(p), True, PART_FLANGE_Z)
     for diameter in PORTS:
-        write(out, f'insert_{diameter}mm', restrictor(diameter), z_shift=-FLANGE_Z)
-    write(out, 'test_socket', box(24,22,-BODY_DEPTH,FLOOR_Z).union(socket), z_shift=BODY_DEPTH)
+        write(out, f'insert_{diameter}mm', restrictor(diameter), z_shift=-PART_FLANGE_Z)
+    write(out, 'test_socket', box(24,22,-variant.depth,variant.floor_z).union(socket), z_shift=variant.depth)
     write(out, 'test_mount', box(24,22,-FACE_THICKNESS,0).union(mount), True)
     write_test_plate(out)
-    asm = cq.Assembly(name=f"Flush_vent_V7_{variant.name}")
+    asm = cq.Assembly(name=f"Flush_vent_V7_{variant.name}_{variant.depth}mm")
     asm.add(pan, name="pan", color=cq.Color(.46, .67, .61))
     asm.add(face, name="face", color=cq.Color(.91, .78, .54))
-    asm.add(variant.on_duct(collar(10)), name="collar_10mm_projection", color=cq.Color(.55, .74, .82))
+    asm.add(variant.on_flange(collar(10)), name="collar_10mm_projection", color=cq.Color(.55, .74, .82))
     for i, (radius, angle) in enumerate(variant.snaps, start=1):
         asm.add(place(clip, radius, angle), name=f"clip_{i}", color=cq.Color(.83, .46, .22))
-    asm.export(str(out/'assembled_40plus10.step'))
+    asm.export(str(out/f'assembled_{variant.depth}plus10.step'))
     print(f"Built {out} with duct centre {variant.top_to_axis} mm below the rim")
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variant", choices=[*VARIANTS, "both"], default="both")
+    parser.add_argument("--variant", choices=["straight", "shifted", "both"], default="both")
+    parser.add_argument("--depth", type=int, choices=[40, 50],
+                        help="Pan depth in mm, excluding the collar. Default is all available depths.")
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
     args = parser.parse_args()
-    for name, spec in VARIANTS.items():
-        if args.variant in ("both", name):
-            build(spec, args.output)
+    selected = [spec for spec in VARIANTS if args.variant in ("both", spec.name)
+                and args.depth in (None, spec.depth)]
+    if not selected:
+        parser.error("The 50 mm pan is available only in the shifted layout.")
+    for spec in selected:
+        build(spec, args.output)

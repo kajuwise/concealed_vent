@@ -5,13 +5,24 @@ V7 uses a flush Ø172 mm face, a Ø210 mm rim and three replaceable PLA clips. M
 | Straight · 105 mm from the top | Shifted · 70 mm from the top |
 | :---: | :---: |
 | [![Straight pan, opening in the centre](images/straight.png)](straight/) | [![Shifted pan, opening 35 mm above centre](images/shifted.png)](shifted/) |
-| [Download straight ZIP](https://github.com/kajuwise/concealed_vent/releases/download/v7/concealed-vent-v7-straight.zip) · [Guide](straight/Vent-installation-and-parts.pdf) · [STEP](straight/assembled_40plus10.step) | [Download shifted ZIP](https://github.com/kajuwise/concealed_vent/releases/download/v7/concealed-vent-v7-shifted.zip) · [Guide](shifted/Vent-installation-and-parts.pdf) · [STEP](shifted/assembled_40plus10.step) |
 
-Use the pan and face from **one folder and one version**. With the cover removed, the straight pan has one socket at 12 o’clock. The shifted pan has one at 6 o’clock. Install the shifted pan with the opening uppermost.
+### Choose a pan depth
+
+Measure from the finished wall surface to the back of the pan. The collar projects another 10, 15 or 20 mm. The STEP assemblies show the 10 mm collar.
+
+| Layout | Pan depth | Depth with collar | Print files | Drawings |
+| --- | ---: | ---: | --- | --- |
+| [Straight](straight/) | 40 mm | 50–60 mm | [ZIP](https://github.com/kajuwise/concealed_vent/releases/download/v7/concealed-vent-v7-straight.zip) | [Guide](straight/Vent-installation-and-parts.pdf) · [STEP](straight/assembled_40plus10.step) |
+| [Shifted](shifted/40mm%20deep/) | 40 mm | 50–60 mm | [ZIP](https://github.com/kajuwise/concealed_vent/releases/download/v7.1.0/concealed-vent-shifted-40mm.zip) | [Guide](shifted/40mm%20deep/Vent-installation-and-parts.pdf) · [STEP](shifted/40mm%20deep/assembled_40plus10.step) |
+| [Shifted](shifted/50mm%20deep/) | 50 mm | 60–70 mm | [ZIP](https://github.com/kajuwise/concealed_vent/releases/download/v7.1.0/concealed-vent-shifted-50mm.zip) | [Guide](shifted/50mm%20deep/Vent-installation-and-parts.pdf) · [STEP](shifted/50mm%20deep/assembled_50plus10.step) |
+
+The two shifted pans share the **same face, clips, collars and inserts**. The 50 mm pan has taller socket posts to keep the face flush. If you already printed the V7 shifted vent, only the pan needs reprinting for the deeper version. Check the collar projection against your measured duct setback.
+
+Match the face to the layout. With the cover removed, the straight pan has one socket at 12 o’clock. The shifted pan has one at 6 o’clock. Install the shifted pan with the opening uppermost.
 
 ## Print the joint first
 
-[Download the three-part test plate](https://github.com/kajuwise/concealed_vent/releases/download/v7/test_joint.3mf). Both layouts use the same joint. Open the 3MF as geometry and select your printer and PLA profile. You can also load `test_mount.stl`, `04_clip.stl` and `test_socket.stl` separately. The guide covers the test on pages 5–6.
+Choose the test plate for your pan depth. The [40 mm plate](https://github.com/kajuwise/concealed_vent/releases/download/v7/test_joint.3mf) fits both 40 mm layouts. The [50 mm plate](https://github.com/kajuwise/concealed_vent/releases/download/v7.1.0/test-joint-50mm.3mf) includes the taller socket. Open the 3MF as geometry and select your printer and PLA profile. You can also load `test_mount.stl`, `04_clip.stl` and `test_socket.stl` separately. The guide covers the test on pages 5–6.
 
 | Flat clip | Empty mount | Clip at the stop | Section through the socket |
 | :---: | :---: | :---: | :---: |
@@ -65,7 +76,11 @@ python build.py
 python test_models.py -v
 ```
 
-[build.py](build.py) defines both layouts and the shared joint. It regenerates the STLs, 3MF test plates and STEP assemblies. The illustrated guides and README images are separate. To experiment without replacing the checked-in parts, use `python build.py --variant shifted --output out` or select `straight`.
+[build.py](build.py) regenerates STLs, 3MF test plates and STEP assemblies. The illustrated guides and README images are separate. The default build generates all three folders. Use `--variant shifted` to build both shifted depths, or select a single depth and a separate output directory for experiments.
+
+```sh
+python build.py --variant shifted --depth 50 --output out
+```
 
 The generator checks seated fit, clip insertion along the dovetail, collar installation, insert clearance and tool access. [test_models.py](test_models.py) checks exported solids, hole positions, clip profiles, print orientation, overhangs, test plates and the six-part assemblies.
 
@@ -73,6 +88,7 @@ The generator checks seated fit, clip insertion along the dovetail, collar insta
 
 | Tag | Change |
 | --- | --- |
+| [V7.1.0](https://github.com/kajuwise/concealed_vent/releases/tag/v7.1.0) | 40 mm and 50 mm shifted pans with the same face and clips |
 | [V7](https://github.com/kajuwise/concealed_vent/releases/tag/v7) · [source with test dependencies](https://github.com/kajuwise/concealed_vent/tree/v7.0.1) | Both layouts with replaceable flat-printed PLA clips |
 | [V6](https://github.com/kajuwise/concealed_vent/tree/v6) | Both layouts with joined stems printed directly on the face |
 | [V5](https://github.com/kajuwise/concealed_vent/tree/v5) | Reinforced foundations on the shifted version |

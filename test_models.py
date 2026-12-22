@@ -10,19 +10,19 @@ import trimesh
 from numpy.testing import assert_allclose
 
 ROOT = Path(__file__).resolve().parent
-# Duct Y, followed by (radius, angle in degrees) for the three joints.
+# Pan depth, duct Y and (radius, angle in degrees) for the three joints.
+SHIFTED_SNAPS = ((72, 18), (72, 162), (61, 270))
 LAYOUTS = {
-    "straight": (0, ((70, 90), (70, 210), (70, 330))),
-    "shifted": (35, ((72, 18), (72, 162), (61, 270))),
+    "straight": (40, 0, ((70, 90), (70, 210), (70, 330))),
+    "shifted/40mm deep": (40, 35, SHIFTED_SNAPS),
+    "shifted/50mm deep": (50, 35, SHIFTED_SNAPS),
 }
 SHARED_HEIGHTS = {
-    "test_socket.stl": 29.6,
     "test_mount.stl": 10.4,
     "04_clip.stl": 7.2,
     **{f"03_collar_{p}mm_projection.stl": p + 5 for p in (10, 15, 20)},
     **{f"insert_{d}mm.stl": 2 for d in (65, 75, 85)},
 }
-HEIGHTS = {"01_pan.stl": 40, "02_face.stl": 10.4, **SHARED_HEIGHTS}
 
 
 def section(mesh, z):
@@ -48,9 +48,9 @@ def joint_section(mesh, z, radius, angle):
 
 class VentModels(unittest.TestCase):
     def test_step_assemblies(self):
-        for layout, (y, snaps) in LAYOUTS.items():
+        for layout, (depth, y, snaps) in LAYOUTS.items():
             with self.subTest(layout=layout):
-                path = ROOT / layout / "assembled_40plus10.step"
+                path = ROOT / layout / f"assembled_{depth}plus10.step"
                 solids = cq.importers.importStep(str(path)).solids().vals()
                 self.assertEqual(len(solids), 6)
                 for solid in solids:
@@ -63,9 +63,9 @@ class VentModels(unittest.TestCase):
                 self.assertAlmostEqual(collar.distance(pan), 0, places=5)
                 for part, radius, centre in (
                     (pan, 105, (0, 0, 0)),
-                    (pan, 49.3, (0, y, -40)),
+                    (pan, 49.3, (0, y, -depth)),
                     (face, 86, (0, 0, -0.4)),
-                    (collar, 47, (0, y, -50)),
+                    (collar, 47, (0, y, -depth-10)),
                 ):
                     self.assertTrue(any(
                         edge.geomType() == "CIRCLE"
@@ -87,9 +87,11 @@ class VentModels(unittest.TestCase):
                     assert_allclose([box.xmax, box.ymax, box.zmax], [7.2, 3.6, -5.6], atol=1e-4)
 
     def test_solid_and_print_orientation(self):
-        for layout in LAYOUTS:
-            self.assertEqual({p.name for p in (ROOT / layout).glob("*.stl")}, set(HEIGHTS))
-            for name, height in HEIGHTS.items():
+        for layout, (depth, _, _) in LAYOUTS.items():
+            heights = {**SHARED_HEIGHTS, "01_pan.stl": depth, "02_face.stl": 10.4,
+                       "test_socket.stl": depth - 10.4}
+            self.assertEqual({p.name for p in (ROOT / layout).glob("*.stl")}, set(heights))
+            for name, height in heights.items():
                 with self.subTest(layout=layout, part=name):
                     mesh = trimesh.load_mesh(ROOT / layout / name)
                     self.assertEqual(mesh.body_count, 1)
@@ -127,12 +129,15 @@ class VentModels(unittest.TestCase):
     def test_shared_parts(self):
         for name in SHARED_HEIGHTS:
             with self.subTest(part=name):
-                straight = (ROOT / "straight" / name).read_bytes()
-                shifted = (ROOT / "shifted" / name).read_bytes()
-                self.assertTrue(straight == shifted, f"{name} differs between layouts")
+                self.assertEqual(len({(ROOT / layout / name).read_bytes() for layout in LAYOUTS}), 1)
+        for name in ("02_face.stl", "test_socket.stl"):
+            with self.subTest(part=name):
+                reference = ROOT / "shifted/40mm deep" / name
+                other = "shifted/50mm deep" if name == "02_face.stl" else "straight"
+                self.assertTrue(reference.read_bytes() == (ROOT / other / name).read_bytes())
 
     def test_rim_and_duct(self):
-        for layout, (y, _) in LAYOUTS.items():
+        for layout, (_, y, _) in LAYOUTS.items():
             with self.subTest(layout=layout):
                 pan = trimesh.load_mesh(ROOT / layout / "01_pan.stl")
                 assert_allclose(pan.bounds[:, :2], [[-105, -105], [105, 105]], atol=0.01)
@@ -143,7 +148,7 @@ class VentModels(unittest.TestCase):
                     assert_allclose(x[abs(x) < 50], [-49.3, 49.3], atol=0.01)
 
     def test_snap_sections(self):
-        for layout, (_, snaps) in LAYOUTS.items():
+        for layout, (pan_depth, _, snaps) in LAYOUTS.items():
             for part, positions, check in (
                 ("test_mount", [(0, 0)], self.check_mount),
                 ("test_socket", [(0, 0)], self.check_socket),
@@ -153,7 +158,7 @@ class VentModels(unittest.TestCase):
                 mesh = trimesh.load_mesh(ROOT / layout / f"{part}.stl")
                 for radius, angle in positions:
                     with self.subTest(layout=layout, part=part, angle=angle):
-                        check(mesh, radius, angle)
+                        check(mesh, radius, angle, pan_depth)
 
     def test_flat_clip(self):
         # The print bed spans the clip profile. Y measures depth from the face.
@@ -176,7 +181,7 @@ class VentModels(unittest.TestCase):
                     with self.subTest(layout=layout, depth=depth, z=z):
                         assert_allclose(crossings(lines, depth), expected, atol=0.01)
 
-    def check_mount(self, mesh, radius, angle):
+    def check_mount(self, mesh, radius, angle, _pan_depth):
         # The face prints upside down. Check the floor, dovetail, neck and end stop.
         for depth, width in ((5.5, None), (6.0, 7.6), (8.5, 6.2), (10.3, 4.9)):
             lines = joint_section(mesh, depth, radius, -angle)
@@ -187,16 +192,20 @@ class VentModels(unittest.TestCase):
                 stop = [3.6, 9.5] if angle in (18, 330) else [-9.5, -3.6]
                 assert_allclose(crossings(lines[:, :, ::-1]), stop, atol=0.01)
 
-    def check_socket(self, mesh, radius, angle):
-        # Socket throat, opening below the tooth and bottom of the pocket.
+    def check_socket(self, mesh, radius, angle, pan_depth):
+        # Keep the catch and pocket at a fixed depth behind the face.
+        # At 35.3 mm the shallow socket is in its flare, the deep one
+        # is still in the straight post. Both have the same base at the floor.
+        half = 11 if pan_depth == 40 else 8
         profiles = {
             10.41: [-8, -6.4, 6.4, 8],
             29.7: [-8, -4.5, 4.5, 8],
-            35.3: [-11, -5.65, 5.65, 11],
-            35.5: [-11, 11],
+            35.3: [-half, -5.65, 5.65, half],
+            35.5: [-half, half],
+            pan_depth - 4.0: [-11, 11],
         }
         for depth, expected in profiles.items():
-            lines = joint_section(mesh, 40 - depth, radius, angle)
+            lines = joint_section(mesh, pan_depth - depth, radius, angle)
             assert_allclose(crossings(lines), expected, atol=0.01,
                             err_msg=f"socket at depth {depth}")
             if depth < 35.4:
