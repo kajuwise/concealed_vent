@@ -2,3 +2,5 @@ cadquery==2.8.0
 numpy==2.3.5
 scipy==1.18.1
 trimesh==5.2.6
+lib3mf==2.5.0
+lxml==6.1.1
