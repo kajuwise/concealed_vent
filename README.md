@@ -73,7 +73,7 @@ The generator checks seated fit, clip insertion along the dovetail, collar insta
 
 | Tag | Change |
 | --- | --- |
-| [V7](https://github.com/kajuwise/concealed_vent/tree/v7) | Both layouts with replaceable flat-printed PLA clips |
+| [V7](https://github.com/kajuwise/concealed_vent/releases/tag/v7) · [source with test dependencies](https://github.com/kajuwise/concealed_vent/tree/v7.0.1) | Both layouts with replaceable flat-printed PLA clips |
 | [V6](https://github.com/kajuwise/concealed_vent/tree/v6) | Both layouts with joined stems printed directly on the face |
 | [V5](https://github.com/kajuwise/concealed_vent/tree/v5) | Reinforced foundations on the shifted version |
 | [V4](https://github.com/kajuwise/concealed_vent/tree/v4) | Shifted opening 70 mm below the rim |
