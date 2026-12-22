@@ -1,0 +1,4 @@
+*.stl binary
+*.pdf binary
+*.png binary
+*.step -text -diff
